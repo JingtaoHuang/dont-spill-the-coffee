@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Don't Spill the Coffee · Rush Hour Metro</title>
+<style>
+  :root{
+    --bg:#f5f5f7; --card:#ffffff; --ink:#1d1d1f; --muted:#6e6e73;
+    --line:#e8e8ed; --blue:#0071e3; --blue-dark:#0060c9;
+    --coffee:#8a5a33; --good:#248a3d; --warn:#b25000; --bad:#d70015;
+    --radius:24px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","Microsoft YaHei",sans-serif;}
+  body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:28px 16px 40px;}
+  header{text-align:center;margin-bottom:18px;max-width:920px;}
+  h1{font-size:clamp(28px,4.5vw,42px);font-weight:700;letter-spacing:-.02em;margin:0 0 6px;}
+  .subtitle{color:var(--muted);font-size:15px;margin:0;line-height:1.6;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    box-shadow:0 12px 40px rgba(0,0,0,.06);width:min(920px,100%);padding:18px;}
+  /* HUD */
+  .hud{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px;}
+  .stat{background:#fbfbfd;border:1px solid var(--line);border-radius:16px;padding:10px 14px;text-align:center;}
+  .stat .label{font-size:12px;color:var(--muted);margin-bottom:2px;}
+  .stat .value{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;}
+  .stat .value small{font-size:12px;color:var(--muted);font-weight:400;}
+  /* 线路进度 */
+  .route{margin:4px 2px 12px;}
+  .route-track{position:relative;height:6px;background:var(--line);border-radius:99px;}
+  .route-fill{position:absolute;left:0;top:0;height:100%;width:0%;background:var(--blue);border-radius:99px;transition:width .2s linear;}
+  .route-dot{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:#fff;
+    border:3px solid var(--blue);transform:translate(-50%,-50%);left:0%;transition:left .2s linear;}
+  .route-names{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px;}
+  .route-names b{color:var(--ink);font-weight:600;}
+  /* 事件横幅 */
+  .banner{min-height:38px;display:flex;align-items:center;justify-content:center;gap:8px;
+    background:#f5f5f7;border-radius:12px;font-size:15px;font-weight:600;padding:8px 12px;margin-bottom:12px;text-align:center;}
+  .banner.warn{background:#fff4e5;color:var(--warn);}
+  .banner.danger{background:#ffecec;color:var(--bad);}
+  .banner.good{background:#e9f7ee;color:var(--good);}
+  canvas{display:block;width:100%;height:auto;border-radius:18px;background:#eef2f6;touch-action:none;}
+  /* 控制区 */
+  .controls{display:flex;gap:10px;align-items:stretch;margin-top:14px;flex-wrap:wrap;}
+  button{font-family:inherit;cursor:pointer;border:none;border-radius:99px;font-size:15px;font-weight:600;
+    padding:12px 22px;transition:background .15s,transform .05s;user-select:none;-webkit-user-select:none;}
+  button:active{transform:scale(.97);}
+  .btn-primary{background:var(--blue);color:#fff;flex:1;min-width:150px;}
+  .btn-primary:hover{background:var(--blue-dark);}
+  .btn-ghost{background:#f5f5f7;color:var(--ink);border:1px solid var(--line);}
+  .btn-ghost:hover{background:#ececf0;}
+  .tilt-btn{flex:1;min-width:110px;background:#f5f5f7;border:1px solid var(--line);color:var(--ink);
+    font-size:16px;padding:16px 10px;border-radius:18px;touch-action:none;}
+  .tilt-btn.held{background:#dbeafe;border-color:var(--blue);color:var(--blue-dark);}
+  .hint{color:var(--muted);font-size:13px;line-height:1.7;text-align:center;margin:14px 4px 0;}
+  kbd{background:#fff;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;
+    padding:1px 7px;font-family:inherit;font-size:12px;}
+  /* 结算 */
+  .result{display:none;margin-top:14px;background:#fbfbfd;border:1px solid var(--line);
+    border-radius:18px;padding:20px;text-align:center;}
+  .result.show{display:block;}
+  .result .grade{font-size:56px;font-weight:800;line-height:1;letter-spacing:-.02em;}
+  .result .grade-title{font-size:17px;font-weight:600;margin:6px 0 4px;}
+  .result .grade-desc{color:var(--muted);font-size:14px;margin:0 0 14px;line-height:1.6;}
+  .result-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;}
+  footer{color:var(--muted);font-size:12px;margin-top:18px;text-align:center;line-height:1.7;}
+  @media (max-width:640px){
+    body{padding:18px 10px 30px;}
+    .card{padding:12px;border-radius:20px;}
+    .hud{grid-template-columns:repeat(2,1fr);}
+    .result-grid{grid-template-columns:repeat(2,1fr);}
+    .stat .value{font-size:17px;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 data-zh="别让这杯咖啡洒了" data-en="Don't Spill the Coffee">Don't Spill the Coffee</h1>
+  <p class="subtitle" data-zh="早高峰地铁 · 物理平衡小游戏<br>列车加速、刹车、转弯、颠簸时，倾斜杯子对齐液面，护送这杯咖啡到站。" data-en="RUSH HOUR · DON'T SPILL!<br>40 seconds. Tilt with the slosh — A/D, drag, or tilt your phone.">RUSH HOUR · DON'T SPILL!<br>40 seconds. Tilt with the slosh — A/D, drag, or tilt your phone.</p>
+</header>
+
+<main class="card">
+  <div class="hud">
+    <div class="stat"><div class="label" data-zh="剩余咖啡" data-en="COFFEE">COFFEE</div><div class="value" id="hudCoffee">350 <small>mL</small></div></div>
+    <div class="stat"><div class="label" data-zh="已洒出" data-en="SPILLED">SPILLED</div><div class="value" id="hudSpill">0 <small>mL</small></div></div>
+    <div class="stat"><div class="label" data-zh="当前车速" data-en="SPEED">SPEED</div><div class="value" id="hudSpeed">0 <small>km/h</small></div></div>
+    <div class="stat"><div class="label" data-zh="到站倒计时" data-en="TIME LEFT">TIME LEFT</div><div class="value" id="hudTime">40 <small>s</small></div></div>
+  </div>
+
+  <div class="route">
+    <div class="route-track">
+      <div class="route-fill" id="routeFill"></div>
+      <div class="route-dot" id="routeDot"></div>
+    </div>
+    <div class="route-names"><span data-zh="<b>出发站</b> · 居民区" data-en="<b>HOME</b>"><b>HOME</b></span><span data-zh="早高峰专线" data-en="RUSH HOUR LINE">RUSH HOUR LINE</span><span data-zh="<b>到站</b> · 写字楼" data-en="<b>OFFICE</b>"><b>OFFICE</b></span></div>
+  </div>
+
+  <div class="banner" id="banner">DON'T SPILL! Hit PLAY ☕</div>
+
+  <canvas id="game" width="880" height="520" aria-label="游戏画面：地铁车厢里端着一杯咖啡"></canvas>
+
+  <div class="controls">
+    <button class="tilt-btn" id="btnLeft" aria-label="Tilt left">◀ LEFT</button>
+    <button class="btn-primary" id="btnStart">PLAY</button>
+    <button class="tilt-btn" id="btnRight" aria-label="Tilt right">RIGHT ▶</button>
+  </div>
+  <div class="controls">
+    <button class="btn-ghost" id="btnRestart">↻ RESTART</button>
+    <button class="btn-ghost" id="btnPause">PAUSE</button>
+    <button class="btn-ghost" id="btnGyro">📱 TILT PHONE</button>
+    <button class="btn-ghost" id="btnSound">🔊 SOUND ON</button>
+    <button class="btn-ghost" id="btnLang">中文</button>
+  </div>
+
+  <div class="result" id="result">
+    <div class="grade" id="gradeLetter">S</div>
+    <div class="grade-title" id="gradeTitle">滴水不漏</div>
+    <p class="grade-desc" id="gradeDesc"></p>
+    <div class="result-grid">
+      <div class="stat"><div class="label" data-zh="综合得分" data-en="SCORE">SCORE</div><div class="value" id="rScore">100</div></div>
+      <div class="stat"><div class="label" data-zh="剩余咖啡" data-en="COFFEE">COFFEE</div><div class="value" id="rCoffee">350 <small>mL</small></div></div>
+      <div class="stat"><div class="label" data-zh="洒出量" data-en="SPILLED">SPILLED</div><div class="value" id="rSpill">0 <small>mL</small></div></div>
+      <div class="stat"><div class="label" data-zh="险洒次数" data-en="NEAR MISSES">NEAR MISSES</div><div class="value" id="rNear">0 <small>×</small></div></div>
+    </div>
+  </div>
+
+  <p class="hint" id="hintText"></p>
+</main>
+
+<footer id="footerText"></footer>
+
+<script>
+"use strict";
+/* ============================================================
+   《别让这杯咖啡洒了》灰盒 Demo
+   物理模型（简化）：
+   - theta：液面倾角（世界坐标），受列车加速度驱动的弹簧-阻尼摆动
+   - phi  ：杯子倾角，由玩家输入控制
+   - 当 |theta - phi| 超过杯口安全角时，按超出量洒出咖啡
+   ============================================================ */
+var canvas = document.getElementById("game");
+var ctx = canvas.getContext("2d");
+var W = canvas.width, H = canvas.height;
+
+var LANG = /[?&]lang=zh\b/.test(location.search) ? "zh" : "en";
+function T(zh, en) { return LANG === "en" ? en : zh; }
+var DURATION = 40;          // 一趟车程秒数
+var CUP_ML = 350;           // 初始咖啡量
+var SAFE_ANGLE = 0.34;      // 杯口安全角（弧度，约 19°）
+var MAX_CUP_TILT = 0.42;    // 杯子最大倾角
+
+/* 列车事件脚本：t 为开始秒，acc 为加速度（正=加速，负=刹车，单位约 m/s² 的归一化值） */
+var EVENTS = [
+  { t: 0,  dur: 5,  acc:  0.85, name: "🚇 列车加速出站",        tip: "液面往后倒，杯子向左倾！" },
+  { t: 5,  dur: 6,  acc:  0.00, name: "匀速行驶，喘口气",       tip: "保持杯子水平" },
+  { t: 11, dur: 5,  acc:  0.15, name: "⚠️ 轨道接缝颠簸",       tip: "小幅快速修正，别过度倾斜", bump: true },
+  { t: 16, dur: 6,  acc:  0.55, name: "↪️ 列车转弯",           tip: "持续侧向力，稳住倾角" },
+  { t: 22, dur: 5,  acc:  0.00, name: "匀速行驶，邻座在打盹",   tip: "保持杯子水平" },
+  { t: 27, dur: 4,  acc: -1.05, name: "🛑 前方信号，紧急制动！", tip: "液面往前涌，杯子向右倾！" },
+  { t: 31, dur: 5,  acc:  0.70, name: "🚇 再次加速",            tip: "杯子向左倾" },
+  { t: 36, dur: 4,  acc: -0.80, name: "🏁 进站减速",            tip: "最后一程，杯子向右倾" }
+];
+
+
+if (LANG === "en") {
+  var EN_EVENTS = [
+    ["🚇 GO!", "TILT LEFT!"],
+    ["Cruising… breathe", "HOLD STEADY"],
+    ["⚠️ BUMPS!", "Tiny corrections — don't overdo it"],
+    ["↪️ TURNING", "Hold the tilt!"],
+    ["Cruising… neighbor's asleep", "HOLD STEADY"],
+    ["🛑 BRAKE!", "TILT RIGHT!"],
+    ["🚇 GO AGAIN!", "TILT LEFT!"],
+    ["🏁 ALMOST THERE", "TILT RIGHT — last stretch!"]
+  ];
+  EVENTS.forEach(function (ev, i) { ev.name = EN_EVENTS[i][0]; ev.tip = EN_EVENTS[i][1]; });
+}
+
+var state = null;
+function freshState() {
+  return {
+    phase: "ready",        // ready | running | paused | finished
+    time: 0,
+    theta: 0, thetaVel: 0, // 液面倾角与角速度
+    phi: 0, phiTarget: 0,  // 杯子倾角
+    acc: 0, speed: 0,      // 列车加速度与车速（km/h，仅展示）
+    coffee: CUP_ML, spill: 0,
+    nearMiss: 0, nearCooldown: 0,
+    maxDelta: 0,
+    bumpTimer: 0,
+    particles: [],
+    tunnelOffset: 0,
+    eventIndex: -1,
+    shake: 0,
+    vibrateCooldown: 0,
+    gyroPhi: null
+  };
+}
+state = freshState();
+
+var input = { left: false, right: false, dragPhi: null };
+
+/* ---------- DOM ---------- */
+var el = {};
+["hudCoffee","hudSpill","hudSpeed","hudTime","routeFill","routeDot","banner",
+ "btnStart","btnRestart","btnPause","btnGyro","btnLeft","btnRight","btnSound","btnLang",
+ "result","gradeLetter","gradeTitle","gradeDesc","rScore","rCoffee","rSpill","rNear"]
+ .forEach(function (id) { el[id] = document.getElementById(id); });
+
+function applyLang() {
+  document.documentElement.lang = LANG === "en" ? "en" : "zh-CN";
+  document.title = T("别让这杯咖啡洒了 · 早高峰地铁", "Don't Spill the Coffee · Rush Hour Metro");
+  document.querySelectorAll("[data-zh]").forEach(function (node) {
+    node.innerHTML = LANG === "en" ? node.getAttribute("data-en") : node.getAttribute("data-zh");
+  });
+  el.btnLeft.textContent = T("◀ 左倾", "◀ LEFT");
+  el.btnRight.textContent = T("右倾 ▶", "RIGHT ▶");
+  el.btnStart.textContent = T("开始乘车", "PLAY");
+  el.btnRestart.textContent = T("↻ 重新开始", "↻ RESTART");
+  el.btnPause.textContent = T("暂停", "PAUSE");
+  el.btnGyro.textContent = T("开启手机重力感应", "📱 TILT PHONE");
+  el.btnSound.textContent = soundOn ? T("🔊 音效开", "🔊 SOUND ON") : T("🔇 音效关", "🔇 SOUND OFF");
+  el.btnLang.textContent = LANG === "en" ? "中文" : "EN";
+  document.getElementById("hintText").innerHTML = T(
+    "操作：按住 <kbd>←</kbd> <kbd>→</kbd> 或 <kbd>A</kbd> <kbd>D</kbd> 倾斜杯子；手机可按住左右按钮、在画面上左右拖动，或开启重力感应倾斜手机。<br>要领：<b>朝液面倾斜的方向倾杯</b>，让杯口与液面保持平行；液面越接近杯口边缘越危险。",
+    "<kbd>A</kbd> / <kbd>D</kbd> or <kbd>◀</kbd> <kbd>▶</kbd> · DRAG · TILT PHONE<br><b>Tilt with the lean.</b> Rim parallel to the surface. Green = safe.");
+  document.getElementById("footerText").innerHTML = T(
+    "单文件 HTML · 无外部资源依赖 · 键盘 / 触摸 / 手机重力感应均可玩<br>《别让这杯咖啡洒了》— 早高峰地铁物理平衡小游戏",
+    "Single-file HTML · no external assets · keyboard / touch / tilt<br>Don't Spill the Coffee");
+  setBanner(T("点「开始乘车」，双手端稳你的咖啡 ☕", "DON'T SPILL! Hit PLAY ☕"));
+}
+el.btnLang.addEventListener("click", function () {
+  location.search = LANG === "en" ? "?lang=zh" : "";
+});
+
+function setBanner(text, cls) {
+  el.banner.textContent = text;
+  el.banner.className = "banner" + (cls ? " " + cls : "");
+}
+
+/* ---------- 音效（WebAudio 合成，无外部音频文件；首次点击后初始化） ---------- */
+var audioCtx = null, masterBus = null, soundOn = true, lastHeartbeat = 0, lastSplash = 0;
+function ensureAudio() {
+  if (audioCtx || typeof window === "undefined") return;
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  try {
+    audioCtx = new AC();
+    /* 总线：温和低通削高频毛刺 + 压缩防破音，整体音量压低，戴耳机不炸耳 */
+    var lp = audioCtx.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = 6800; lp.Q.value = 0.4;
+    var comp = audioCtx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 6;
+    comp.attack.value = 0.004; comp.release.value = 0.18;
+    masterBus = audioCtx.createGain(); masterBus.gain.value = 0.8;
+    masterBus.connect(lp); lp.connect(comp); comp.connect(audioCtx.destination);
+  } catch (e) { audioCtx = null; masterBus = null; }
+}
+function tone(freq, dur, type, vol, slideTo, delay) {
+  if (!soundOn || !audioCtx) return;
+  var t0 = audioCtx.currentTime + (delay || 0);
+  var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type = type || "sine";
+  osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol || 0.05, t0 + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain); gain.connect(masterBus || audioCtx.destination);
+  osc.start(t0); osc.stop(t0 + dur + 0.02);
+}
+function noiseBurst(dur, vol, lowpass) {
+  if (!soundOn || !audioCtx) return;
+  var len = Math.floor(audioCtx.sampleRate * dur);
+  var buffer = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  var data = buffer.getChannelData(0);
+  for (var i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  var src = audioCtx.createBufferSource(); src.buffer = buffer;
+  var filter = audioCtx.createBiquadFilter();
+  filter.type = "lowpass"; filter.frequency.value = Math.min(lowpass || 700, 1100);
+  var gain = audioCtx.createGain();
+  var t0 = audioCtx.currentTime;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol || 0.06, t0 + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(filter); filter.connect(gain); gain.connect(masterBus || audioCtx.destination);
+  src.start();
+}
+function sfx(name) {
+  if (!soundOn) return;
+  if (name === "start") ensureAudio();   // 只在用户点击开始时创建音频上下文
+  if (!audioCtx) return;
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  if (name === "start") { tone(660, 0.14, "sine", 0.055); tone(880, 0.2, "sine", 0.055, null, 0.13); }
+  else if (name === "alert") { tone(440, 0.16, "triangle", 0.05, 330); tone(440, 0.16, "triangle", 0.05, 330, 0.2); }
+  else if (name === "bump") { noiseBurst(0.12, 0.055, 380); }
+  else if (name === "heartbeat") { tone(58, 0.13, "sine", 0.12, 44); tone(54, 0.11, "sine", 0.09, 42, 0.17); }
+  else if (name === "splash") { noiseBurst(0.22, 0.07, 850); }
+  else if (name === "finish-good") { [523, 659, 784, 1047].forEach(function (f, i) { tone(f, 0.26, "sine", 0.05, null, i * 0.13); }); }
+  else if (name === "finish-bad") { tone(392, 0.3, "triangle", 0.05, 330); tone(330, 0.42, "triangle", 0.05, 262, 0.24); }
+}
+el.btnSound.addEventListener("click", function () {
+  soundOn = !soundOn;
+  el.btnSound.textContent = soundOn ? T("🔊 音效开", "🔊 SOUND ON") : T("🔇 音效关", "🔇 SOUND OFF");
+  if (soundOn) sfx("start");
+});
+
+/* ---------- 游戏流程 ---------- */
+function startGame() {
+  state = freshState();
+  state.phase = "running";
+  el.result.className = "result";
+  el.btnStart.textContent = T("乘车中…", "RIDING…");
+  sfx("start");
+  el.btnPause.textContent = T("暂停", "PAUSE");
+  setBanner(EVENTS[0].name + " — " + EVENTS[0].tip, "warn");
+}
+function finishGame() {
+  state.phase = "finished";
+  state.acc = 0;
+  el.btnStart.textContent = T("再来一趟", "TRY AGAIN");
+  var remainRatio = state.coffee / CUP_ML;
+  var score = Math.max(0, Math.round(remainRatio * 100 - state.nearMiss * 1.5));
+  var grade, title, desc;
+  if (state.coffee <= 0)      { grade = "F"; title = T("咖啡全洒了", "Caffeine Casualty"); desc = T("杯子空了，衬衫也遭殃了。下一趟记得提前预判加减速。", "Empty cup. Ruined shirt. See the brakes coming next time."); }
+  else if (score >= 95)       { grade = "S"; title = T("滴水不漏", "Smooth Operator"); desc = T("早高峰王者。端着满杯咖啡穿过整条线，衣服干干净净。", "Full cup. Clean shirt. Rush-hour royalty."); }
+  else if (score >= 85)       { grade = "A"; title = T("稳稳到站", "Commute Survivor"); desc = T("只洒了一点点，完全在可接受范围内，咖啡还是热的。", "One small splash. Coffee's still hot."); }
+  else if (score >= 70)       { grade = "B"; title = T("有惊无险", "Barely Made It"); desc = T("洒了一些在手上，但大部分咖啡保住了。", "Some on your hand. Most of it saved."); }
+  else if (score >= 50)       { grade = "C"; title = T("洒了小半杯", "Half Gone"); desc = T("到站时只剩小半杯，邻座乘客默默挪远了一点。", "Half a cup left. Your neighbor quietly moved away."); }
+  else                        { grade = "D"; title = T("洒了大半杯", "Mostly Wearing It"); desc = T("衬衫上全是咖啡渍，今天只能穿外套遮一遮了。", "Coffee all over your shirt. Jacket stays on all day."); }
+  el.gradeLetter.textContent = grade;
+  el.gradeLetter.style.color = grade === "S" || grade === "A" ? "var(--good)"
+                             : grade === "B" || grade === "C" ? "var(--warn)" : "var(--bad)";
+  el.gradeTitle.textContent = T("🏁 已到站 · ", "🏁 ") + title;
+  el.gradeDesc.textContent = desc;
+  el.rScore.textContent = score;
+  el.rCoffee.innerHTML = Math.round(state.coffee) + " <small>mL</small>";
+  el.rSpill.innerHTML = Math.round(state.spill) + " <small>mL</small>";
+  el.rNear.innerHTML = state.nearMiss + T(" <small>次</small>", " <small>×</small>");
+  el.result.className = "result show";
+  sfx(score >= 70 ? "finish-good" : "finish-bad");
+  setBanner(T("🏁 到站啦！", "🏁 ") + title + T("（得分 ", " · score ") + score + T("）", ""), score >= 85 ? "good" : "warn");
+}
+
+el.btnStart.addEventListener("click", function () {
+  if (state.phase !== "running") startGame();
+});
+el.btnRestart.addEventListener("click", startGame);
+el.btnPause.addEventListener("click", function () {
+  if (state.phase === "running") { state.phase = "paused"; el.btnPause.textContent = T("继续", "RESUME"); setBanner(T("⏸ 已暂停，列车停在隧道里", "⏸ PAUSED")); }
+  else if (state.phase === "paused") { state.phase = "running"; el.btnPause.textContent = T("暂停", "PAUSE"); }
+});
+
+/* ---------- 输入：键盘 ---------- */
+window.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") { input.left = true; e.preventDefault(); }
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") { input.right = true; e.preventDefault(); }
+  if (e.key === " " && state.phase !== "running") { startGame(); e.preventDefault(); }
+});
+window.addEventListener("keyup", function (e) {
+  if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") input.left = false;
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") input.right = false;
+});
+
+/* ---------- 输入：左右按钮（触摸/鼠标按住） ---------- */
+function bindHold(btn, key) {
+  function on(e) { input[key] = true; btn.classList.add("held"); e.preventDefault(); }
+  function off() { input[key] = false; btn.classList.remove("held"); }
+  btn.addEventListener("pointerdown", on);
+  btn.addEventListener("pointerup", off);
+  btn.addEventListener("pointerleave", off);
+  btn.addEventListener("pointercancel", off);
+}
+bindHold(el.btnLeft, "left");
+bindHold(el.btnRight, "right");
+
+/* ---------- 输入：画面拖动 ---------- */
+var dragging = false;
+canvas.addEventListener("pointerdown", function (e) { dragging = true; updateDrag(e); });
+canvas.addEventListener("pointermove", function (e) { if (dragging) updateDrag(e); });
+window.addEventListener("pointerup", function () { dragging = false; input.dragPhi = null; });
+function updateDrag(e) {
+  var rect = canvas.getBoundingClientRect();
+  var x = (e.clientX - rect.left) / rect.width;      // 0~1
+  input.dragPhi = Math.max(-1, Math.min(1, (x - 0.5) * 2.4)) * MAX_CUP_TILT;
+}
+
+/* ---------- 输入：手机重力感应（可选） ---------- */
+el.btnGyro.addEventListener("click", function () {
+  function enable() {
+    window.addEventListener("deviceorientation", function (e) {
+      if (e.gamma === null) return;
+      state.gyroPhi = Math.max(-MAX_CUP_TILT, Math.min(MAX_CUP_TILT, e.gamma * Math.PI / 180 * 0.9));
+    });
+    el.btnGyro.textContent = T("重力感应已开启 ✓", "📱 TILT ON ✓");
+  }
+  if (typeof DeviceOrientationEvent !== "undefined" &&
+      typeof DeviceOrientationEvent.requestPermission === "function") {
+    DeviceOrientationEvent.requestPermission().then(function (res) {
+      if (res === "granted") enable();
+      else setBanner(T("未获得重力感应权限，可用按钮或拖动操作", "No tilt — use A/D or drag"), "warn");
+    }).catch(function () { setBanner(T("重力感应不可用，可用按钮或拖动操作", "No tilt — use A/D or drag"), "warn"); });
+  } else if (typeof DeviceOrientationEvent !== "undefined") {
+    enable();
+  } else {
+    setBanner(T("此设备不支持重力感应，可用按钮或拖动操作", "No tilt — use A/D or drag"), "warn");
+  }
+});
+
+/* ---------- 物理更新 ---------- */
+function currentEvent(t) {
+  for (var i = EVENTS.length - 1; i >= 0; i--) {
+    if (t >= EVENTS[i].t && t < EVENTS[i].t + EVENTS[i].dur) return { ev: EVENTS[i], idx: i };
+  }
+  return null;
+}
+
+function update(dt) {
+  if (state.phase !== "running") return;
+  state.time += dt;
+  if (state.time >= DURATION) { state.time = DURATION; finishGame(); return; }
+
+  /* 事件与列车加速度（平滑过渡，避免突变） */
+  var cur = currentEvent(state.time);
+  var targetAcc = cur ? cur.ev.acc : 0;
+  if (cur && cur.idx !== state.eventIndex) {
+    state.eventIndex = cur.idx;
+    var danger = Math.abs(cur.ev.acc) >= 0.8;
+    setBanner(cur.ev.name + " — " + cur.ev.tip, danger ? "danger" : (cur.ev.acc !== 0 || cur.ev.bump ? "warn" : ""));
+    if (danger) sfx("alert");
+  }
+  state.acc += (targetAcc - state.acc) * Math.min(1, dt * 2.2);
+  state.speed = Math.max(0, Math.min(80, state.speed + state.acc * dt * 14));
+  state.tunnelOffset += state.speed * dt * 2.2;
+
+  /* 颠簸：随机冲击液面 */
+  if (cur && cur.ev.bump) {
+    state.bumpTimer -= dt;
+    if (state.bumpTimer <= 0) {
+      state.bumpTimer = 0.35 + Math.random() * 0.45;
+      state.thetaVel += (Math.random() - 0.5) * 1.8;
+      state.shake = Math.max(state.shake, 5);
+      sfx("bump");
+    }
+  }
+  state.shake = Math.max(0, state.shake - dt * 26);
+
+  /* 玩家输入 → 杯子倾角（带平滑，模拟手腕转动） */
+  if (input.dragPhi !== null) state.phiTarget = input.dragPhi;
+  else if (state.gyroPhi !== null && !input.left && !input.right) state.phiTarget = state.gyroPhi;
+  else state.phiTarget = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * MAX_CUP_TILT;
+  state.phi += (state.phiTarget - state.phi) * Math.min(1, dt * 9);
+
+  /* 液面动力学：弹簧-阻尼，平衡角由加速度决定（加速时液面后倾） */
+  var thetaEq = -Math.atan(state.acc * 0.52);
+  var stiffness = 26, damping = 3.4;
+  var thetaAcc = stiffness * (thetaEq - state.theta) - damping * state.thetaVel;
+  state.thetaVel += thetaAcc * dt;
+  state.theta += state.thetaVel * dt;
+
+  /* 洒出判定：液面与杯口的相对倾角超过安全角 */
+  var delta = state.theta - state.phi;
+  state.maxDelta = Math.max(state.maxDelta, Math.abs(delta));
+  state.nearCooldown -= dt;
+  if (Math.abs(delta) > SAFE_ANGLE * 0.82 && Math.abs(delta) <= SAFE_ANGLE && state.nearCooldown <= 0) {
+    state.nearMiss += 1;
+    state.nearCooldown = 1.2;
+  }
+  if (Math.abs(delta) > SAFE_ANGLE * 0.82 && state.time - lastHeartbeat > 0.62) {
+    lastHeartbeat = state.time;
+    sfx("heartbeat");
+  }
+  if (Math.abs(delta) > SAFE_ANGLE && state.coffee > 0) {
+    var excess = Math.abs(delta) - SAFE_ANGLE;
+    var spillRate = excess * 150;                    // mL/秒
+    var amount = Math.min(state.coffee, spillRate * dt);
+    state.coffee -= amount;
+    state.spill += amount;
+    spawnSpillParticles(delta > 0 ? 1 : -1, excess);
+    if (state.time - lastSplash > 0.3) { lastSplash = state.time; sfx("splash"); }
+    state.vibrateCooldown -= dt;
+    if (state.vibrateCooldown <= 0 && navigator.vibrate) {
+      navigator.vibrate(35);               // 洒出时手机震动反馈（节流）
+      state.vibrateCooldown = 0.35;
+    }
+    if (state.coffee <= 0) { state.coffee = 0; finishGame(); }
+  }
+
+  /* 粒子 */
+  for (var i = state.particles.length - 1; i >= 0; i--) {
+    var p = state.particles[i];
+    p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    if (p.life <= 0 || p.y > H + 20) state.particles.splice(i, 1);
+  }
+}
+
+var CUP = { x: W / 2, y: H - 118, topW: 196, botW: 138, h: 232 };
+function spawnSpillParticles(side, excess) {
+  var rimX = CUP.x + Math.cos(state.phi) * side * CUP.topW / 2;
+  var rimY = (CUP.y - CUP.h) + Math.sin(state.phi) * side * CUP.topW / 2;
+  var n = Math.min(6, 2 + Math.round(excess * 30));
+  for (var i = 0; i < n; i++) {
+    state.particles.push({
+      x: rimX, y: rimY,
+      vx: side * (40 + Math.random() * 110),
+      vy: -30 - Math.random() * 70,
+      r: 2.5 + Math.random() * 3.5,
+      life: 1.1
+    });
+  }
+}
+
+/* ---------- 绘制 ---------- */
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawAdPoster(x, y, w, h, bg, accent, l1, l2, l3, l4) {
+  ctx.save();
+  ctx.shadowColor = "rgba(20,30,45,.18)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+  ctx.fillStyle = bg; roundRect(x, y, w, h, 12); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = accent; roundRect(x, y, w, 34, 12); ctx.fill();
+  ctx.fillRect(x, y + 22, w, 12);
+  ctx.fillStyle = "#ffffff"; ctx.textAlign = "center";
+  ctx.font = "700 17px -apple-system,'PingFang SC',sans-serif";
+  ctx.fillText(l1, x + w / 2, y + 23);
+  ctx.fillStyle = "#3a3a3c";
+  ctx.font = "600 14px -apple-system,'PingFang SC',sans-serif";
+  ctx.fillText(l2, x + w / 2, y + 66);
+  ctx.font = "13px -apple-system,'PingFang SC',sans-serif";
+  ctx.fillStyle = "#6e6e73";
+  ctx.fillText(l3, x + w / 2, y + 94);
+  ctx.fillText(l4, x + w / 2, y + 118);
+}
+
+/* 座位乘客剪影：随列车加速度左右晃；sleepy=打盹点头，phone=低头看手机 */
+function drawPassenger(cx, baseY, shirt, skin, hair, mode) {
+  var swayX = -state.acc * 9;
+  var nod = mode === "sleepy" ? Math.max(0, Math.sin((state.time + idleTime) * 1.6)) * 7 : 0;
+  ctx.save();
+  ctx.translate(cx + swayX, baseY);
+  /* 躯干 */
+  ctx.fillStyle = shirt;
+  ctx.beginPath();
+  ctx.moveTo(-44, 66); ctx.quadraticCurveTo(-46, 6, -20, -6);
+  ctx.lineTo(20, -6); ctx.quadraticCurveTo(46, 6, 44, 66);
+  ctx.closePath(); ctx.fill();
+  /* 头 */
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(nod * 0.6, -34 + nod, 25, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = hair;
+  ctx.beginPath(); ctx.arc(nod * 0.6, -42 + nod, 25, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillRect(nod * 0.6 - 25, -44 + nod, 50, 8);
+  if (mode === "sleepy") {
+    ctx.fillStyle = "#6e6e73"; ctx.textAlign = "left";
+    ctx.font = "700 15px -apple-system,'PingFang SC',sans-serif";
+    ctx.fillText("Z z", 26, -52 + nod);
+  } else {
+    /* 手机 + 双手 */
+    ctx.fillStyle = "#2b3440"; roundRect(-13, 30, 26, 42, 5); ctx.fill();
+    ctx.fillStyle = "#bcd9ff"; roundRect(-10, 34, 20, 30, 3); ctx.fill();
+    ctx.fillStyle = skin;
+    ctx.beginPath(); ctx.ellipse(-16, 58, 9, 12, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(16, 58, 9, 12, -0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* 主角：衬衫躯干 + 工牌挂绳 + 随洒出量加深的咖啡渍；双臂伸向杯子（杯子后绘制） */
+function drawProtagonist() {
+  var cx = CUP.x;
+  /* 双臂（袖子）先画，终点落在杯子两侧手的位置 */
+  var cosP = Math.cos(state.phi), sinP = Math.sin(state.phi);
+  [-1, 1].forEach(function (side) {
+    var hx = cx + (side * (CUP.topW / 2 - 6)) * cosP - 46 * sinP;
+    var hy = (CUP.y - CUP.h / 2) + (side * (CUP.topW / 2 - 6)) * sinP + 46 * cosP;
+    ctx.strokeStyle = "#dbe7f5"; ctx.lineWidth = 40; ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx + side * 168, H - 66);
+    ctx.quadraticCurveTo(cx + side * 168, hy + 66, hx, hy);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(120,150,190,.35)"; ctx.lineWidth = 40;
+    ctx.beginPath();
+    ctx.moveTo(cx + side * 168, H - 50);
+    ctx.quadraticCurveTo(cx + side * 168, hy + 80, hx, hy + 14);
+    ctx.stroke();
+  });
+  /* 躯干衬衫 */
+  ctx.fillStyle = "#eef3fa";
+  ctx.beginPath();
+  ctx.moveTo(cx - 186, H);
+  ctx.quadraticCurveTo(cx - 190, H - 128, cx - 118, H - 156);
+  ctx.lineTo(cx + 118, H - 156);
+  ctx.quadraticCurveTo(cx + 190, H - 128, cx + 186, H);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#c9d6e6"; ctx.lineWidth = 2; ctx.stroke();
+  /* 衣领与门襟 */
+  ctx.fillStyle = "#dbe7f5";
+  ctx.beginPath();
+  ctx.moveTo(cx - 34, H - 156); ctx.lineTo(cx, H - 116); ctx.lineTo(cx + 34, H - 156);
+  ctx.lineTo(cx + 16, H - 156); ctx.lineTo(cx, H - 130); ctx.lineTo(cx - 16, H - 156);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#c9d6e6"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(cx, H - 116); ctx.lineTo(cx, H); ctx.stroke();
+  /* 咖啡渍：洒得越多，左胸渍迹越大越深（确定性位置，避免闪烁） */
+  if (state.spill > 2) {
+    var stainA = Math.min(0.75, 0.18 + state.spill / 220);
+    var stainR = Math.min(46, 10 + state.spill * 0.22);
+    ctx.fillStyle = "rgba(122,78,40," + stainA.toFixed(2) + ")";
+    [[-118, -92, 1], [-92, -66, 0.55], [-140, -58, 0.4], [-104, -118, 0.35]].forEach(function (s) {
+      ctx.beginPath();
+      ctx.ellipse(cx + s[0], H + s[1], stainR * s[2], stainR * s[2] * 1.25, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  /* 工牌挂绳 + 工牌（右胸） */
+  ctx.strokeStyle = "#0071e3"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(cx + 58, H - 152); ctx.lineTo(cx + 104, H - 78); ctx.lineTo(cx + 150, H - 152);
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff"; roundRect(cx + 82, H - 78, 44, 58, 7); ctx.fill();
+  ctx.strokeStyle = "#c3ccd6"; ctx.lineWidth = 2; roundRect(cx + 82, H - 78, 44, 58, 7); ctx.stroke();
+  ctx.fillStyle = "#0071e3"; roundRect(cx + 82, H - 78, 44, 14, 7); ctx.fill();
+  ctx.fillStyle = "#dbe7f5";
+  ctx.beginPath(); ctx.arc(cx + 104, H - 48, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#aeb9c6";
+  roundRect(cx + 92, H - 34, 24, 4, 2); ctx.fill();
+  roundRect(cx + 96, H - 27, 16, 4, 2); ctx.fill();
+}
+
+function drawCarriage() {
+  /* 车厢背景 */
+  var g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#f2f5f8"); g.addColorStop(1, "#dde5ec");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  /* 车窗与隧道灯（速度感） */
+  ctx.save();
+  roundRect(70, 46, W - 140, 196, 26); ctx.clip();
+  var wg = ctx.createLinearGradient(0, 46, 0, 242);
+  wg.addColorStop(0, "#2b3440"); wg.addColorStop(1, "#46536a");
+  ctx.fillStyle = wg; ctx.fillRect(70, 46, W - 140, 196);
+  ctx.fillStyle = "rgba(255,214,140,.9)";
+  var spacing = 150;
+  var off = -(state.tunnelOffset % spacing);
+  for (var x = 70 + off - spacing; x < W - 70 + spacing; x += spacing) {
+    roundRect(x, 92, 64, 10, 5); ctx.fill();
+    roundRect(x + 20, 178, 44, 7, 4); ctx.fill();
+  }
+  ctx.fillStyle = "rgba(255,255,255,.08)";
+  ctx.beginPath();
+  ctx.moveTo(180, 242); ctx.lineTo(420, 46); ctx.lineTo(540, 46); ctx.lineTo(300, 242);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = "#c3ccd6"; ctx.lineWidth = 3;
+  roundRect(70, 46, W - 140, 196, 26); ctx.stroke();
+
+  /* 车窗广告贴（左右各一，不遮挡中央杯子与液面） */
+  drawAdPoster(92, 66, 118, 150, "#fff7ea", "#b25000", T("文明乘车", "MIND THE DRINK"), T("饮品端稳", "Hold it steady"), T("别洒在", "Don't spill on"), T("别人身上", "your neighbor"));
+  drawAdPoster(W - 210, 66, 118, 150, "#eaf4ff", "#0060c9", T("早餐套餐", "BREAKFAST DEAL"), T("咖啡 + 三明治", "Coffee + sandwich"), T("出站口", "At the exit"), T("第二件半价", "2nd half price"));
+
+  /* 站点播报屏（顶部中央） */
+  ctx.fillStyle = "rgba(20,26,34,.92)";
+  roundRect(W / 2 - 168, 56, 336, 40, 12); ctx.fill();
+  ctx.fillStyle = "#34c759";
+  ctx.beginPath(); ctx.arc(W / 2 - 140, 76, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.textAlign = "left";
+  ctx.font = "600 16px -apple-system,'PingFang SC',sans-serif";
+  var remain = Math.max(0, Math.ceil(DURATION - state.time));
+  ctx.fillText(state.phase === "finished" ? T("已到达 写字楼站", "OFFICE — ARRIVED") : T("下一站 写字楼 · 约 " + remain + " 秒", "OFFICE · " + remain + "s"), W / 2 - 124, 82);
+
+  /* 扶手杆与吊环 */
+  ctx.strokeStyle = "#9aa7b5"; ctx.lineWidth = 6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(40, 30); ctx.lineTo(W - 40, 30); ctx.stroke();
+  var sway = -state.acc * 0.35 + Math.sin((state.time + idleTime) * 2.1) * 0.03;
+  [150, 300, W - 300, W - 150].forEach(function (hx) {
+    var ex = hx + Math.sin(sway) * 52, ey = 30 + Math.cos(sway) * 52;
+    ctx.strokeStyle = "#9aa7b5"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(hx, 30); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = "#f0a13c"; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(ex, ey + 16, 15, 0, Math.PI * 2); ctx.stroke();
+  });
+
+  /* 座椅 */
+  ctx.fillStyle = "#7fb2e0";
+  roundRect(36, H - 108, 240, 78, 16); ctx.fill();
+  roundRect(W - 276, H - 108, 240, 78, 16); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.35)";
+  roundRect(36, H - 108, 240, 20, 10); ctx.fill();
+  roundRect(W - 276, H - 108, 240, 20, 10); ctx.fill();
+
+  /* 座位乘客：左边打盹，右边看手机 */
+  drawPassenger(150, H - 118, "#8e9bb5", "#f2c49b", "#3a3a3c", "sleepy");
+  drawPassenger(W - 150, H - 118, "#c98a7d", "#eebd93", "#5a4030", "phone");
+
+  /* 地面 */
+  ctx.fillStyle = "#c9d3dd"; ctx.fillRect(0, H - 30, W, 30);
+}
+
+function drawCup() {
+  var delta = state.theta - state.phi;
+  var danger = Math.abs(delta) > SAFE_ANGLE;
+  var near = Math.abs(delta) > SAFE_ANGLE * 0.82;
+
+  /* 杯子阴影 */
+  ctx.fillStyle = "rgba(30,40,55,.14)";
+  ctx.beginPath(); ctx.ellipse(CUP.x, CUP.y + 16, 96, 14, 0, 0, Math.PI * 2); ctx.fill();
+
+  ctx.save();
+  ctx.translate(CUP.x, CUP.y - CUP.h / 2);
+  ctx.rotate(state.phi);
+  var tw = CUP.topW / 2, bw = CUP.botW / 2, hh = CUP.h / 2;
+
+  /* 杯身底色 */
+  ctx.beginPath();
+  ctx.moveTo(-tw, -hh); ctx.lineTo(tw, -hh); ctx.lineTo(bw, hh); ctx.lineTo(-bw, hh);
+  ctx.closePath();
+  ctx.fillStyle = "#ffffff"; ctx.fill();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-tw, -hh); ctx.lineTo(tw, -hh); ctx.lineTo(bw, hh); ctx.lineTo(-bw, hh);
+  ctx.closePath(); ctx.clip();
+
+  /* 咖啡液面（先画，杯套随后盖住中段，如真实纸杯）：相对倾角 = theta - phi */
+  if (state.coffee > 0) {
+    var fillRatio = state.coffee / CUP_ML;
+    var surfaceY = -hh + 14 + (1 - fillRatio) * (CUP.h - 40);
+    var slope = Math.tan(Math.max(-0.9, Math.min(0.9, delta)));
+    var lg = ctx.createLinearGradient(0, surfaceY, 0, hh);
+    lg.addColorStop(0, "#a9743f"); lg.addColorStop(1, "#6f4525");
+    ctx.fillStyle = lg;
+    ctx.beginPath();
+    ctx.moveTo(-tw - 4, surfaceY + slope * (tw + 4));
+    ctx.lineTo(tw + 4, surfaceY - slope * (tw + 4));
+    ctx.lineTo(bw, hh); ctx.lineTo(-bw, hh);
+    ctx.closePath(); ctx.fill();
+    /* 液面泡沫泡（沿液面确定性分布） */
+    ctx.fillStyle = "rgba(255,238,214,.75)";
+    for (var bi = 0; bi < 14; bi++) {
+      var bx = -78 + bi * 12 + Math.sin(bi * 12.9898) * 4;
+      var by = surfaceY - slope * bx - 2 + Math.cos(bi * 7.233) * 2.5;
+      ctx.beginPath();
+      ctx.arc(bx, by, 2.6 + Math.abs(Math.sin(bi * 3.7)) * 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    /* 液面高光线 */
+    ctx.strokeStyle = "rgba(255,230,200,.9)"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-tw, surfaceY + slope * tw);
+    ctx.lineTo(tw, surfaceY - slope * tw);
+    ctx.stroke();
+  }
+
+  /* 冷凝水珠（杯身上段，确定性位置） */
+  ctx.fillStyle = "rgba(150,175,200,.45)";
+  for (var di = 0; di < 16; di++) {
+    var dx = Math.sin(di * 39.7) * 72;
+    var dy = -96 + (di % 5) * 17 + Math.cos(di * 17.3) * 5;
+    ctx.beginPath();
+    ctx.ellipse(dx, dy, 2.4, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* 隔热杯套：牛皮纸渐变 + 咖啡豆标志 + 品牌字 */
+  var sg = ctx.createLinearGradient(-tw, 0, tw, 0);
+  sg.addColorStop(0, "#c69a68"); sg.addColorStop(0.5, "#e0bd90"); sg.addColorStop(1, "#c69a68");
+  ctx.fillStyle = sg;
+  ctx.fillRect(-tw, 8, CUP.topW, 84);
+  ctx.fillStyle = "rgba(120,80,40,.5)";
+  ctx.fillRect(-tw, 8, CUP.topW, 3);
+  ctx.fillRect(-tw, 89, CUP.topW, 3);
+  /* 咖啡豆标志 */
+  ctx.strokeStyle = "#6f4525"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 40, 21, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#8a5a33";
+  ctx.beginPath(); ctx.ellipse(0, 40, 10, 14, 0.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#e0bd90"; ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(-6, 29);
+  ctx.bezierCurveTo(4, 36, -4, 44, 6, 51);
+  ctx.stroke();
+  ctx.fillStyle = "#6f4525"; ctx.textAlign = "center";
+  ctx.font = "700 16px -apple-system,'PingFang SC',sans-serif";
+  ctx.fillText(T("早高峰咖啡", "RUSH HOUR"), 0, 82);
+  ctx.restore();
+
+  /* 杯身描边（危险时变色预警） */
+  ctx.beginPath();
+  ctx.moveTo(-tw, -hh); ctx.lineTo(tw, -hh); ctx.lineTo(bw, hh); ctx.lineTo(-bw, hh);
+  ctx.closePath();
+  ctx.strokeStyle = danger ? "#d70015" : near ? "#f0a13c" : "#c3ccd6";
+  ctx.lineWidth = danger || near ? 4 : 3; ctx.stroke();
+
+  /* 双手握杯（手指压在杯套两侧） */
+  [-1, 1].forEach(function (side) {
+    ctx.fillStyle = "#f2c49b";
+    ctx.beginPath();
+    ctx.ellipse(side * (tw - 8), 48, 24, 40, side * -0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(180,125,80,.55)"; ctx.lineWidth = 2;
+    for (var fi = 0; fi < 3; fi++) {
+      ctx.beginPath();
+      ctx.moveTo(side * (tw - 26), 26 + fi * 17);
+      ctx.quadraticCurveTo(side * (tw - 8), 30 + fi * 17, side * (tw + 6), 24 + fi * 17);
+      ctx.stroke();
+    }
+  });
+
+  /* 杯口 */
+  ctx.strokeStyle = danger ? "#d70015" : "#aeb9c6"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(-tw, -hh); ctx.lineTo(tw, -hh); ctx.stroke();
+
+  /* 热气 */
+  if (state.coffee > 0 && state.phase !== "finished") {
+    ctx.strokeStyle = "rgba(140,155,170,.55)"; ctx.lineWidth = 4;
+    for (var i = -1; i <= 1; i++) {
+      var phase = (state.time + idleTime) * 2.4 + i * 1.7;
+      ctx.beginPath();
+      ctx.moveTo(i * 42, -hh - 14);
+      ctx.bezierCurveTo(i * 42 + Math.sin(phase) * 10, -hh - 36,
+                        i * 42 - Math.sin(phase) * 10, -hh - 52,
+                        i * 42 + Math.sin(phase + 1) * 8, -hh - 74);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  /* 洒出粒子 */
+  ctx.fillStyle = "#7a4e28";
+  state.particles.forEach(function (p) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  /* 平衡指示器：液面相对倾角 */
+  var barW = 300, barX = CUP.x - barW / 2, barY = 268;
+  ctx.fillStyle = "rgba(255,255,255,.85)";
+  roundRect(barX - 12, barY - 14, barW + 24, 40, 14); ctx.fill();
+  ctx.fillStyle = "#e8e8ed";
+  roundRect(barX, barY, barW, 10, 5); ctx.fill();
+  var safeHalf = SAFE_ANGLE / 0.6 * (barW / 2);
+  ctx.fillStyle = "#bfe6c8";
+  roundRect(CUP.x - safeHalf, barY, safeHalf * 2, 10, 5); ctx.fill();
+  var markerX = CUP.x + Math.max(-1, Math.min(1, delta / 0.6)) * (barW / 2);
+  ctx.fillStyle = danger ? "#d70015" : near ? "#f0a13c" : "#248a3d";
+  ctx.beginPath(); ctx.arc(markerX, barY + 5, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#6e6e73"; ctx.font = "12px -apple-system,'PingFang SC',sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(T("液面平衡（绿区内安全）", "BALANCE — stay in the green"), CUP.x, barY - 20 + 40);
+}
+
+function drawOverlay() {
+  if (state.phase === "ready") {
+    ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#1d1d1f"; ctx.textAlign = "center";
+    ctx.font = "700 34px -apple-system,'PingFang SC',sans-serif";
+    ctx.fillText(T("早高峰，满杯咖啡，无座。", "Rush hour. Full cup. No seat."), W / 2, H / 2 - 16);
+    ctx.font = "17px -apple-system,'PingFang SC',sans-serif"; ctx.fillStyle = "#6e6e73";
+    ctx.fillText(T("40 秒车程：加速、颠簸、转弯、急刹接连来袭，洒得越少分越高。", "40 seconds. Brakes, bumps, turns. Spill less."), W / 2, H / 2 + 22);
+    ctx.fillText(T("点下方「开始乘车」出发", "Hit PLAY ↓"), W / 2, H / 2 + 52);
+  } else if (state.phase === "paused") {
+    ctx.fillStyle = "rgba(255,255,255,.66)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#1d1d1f"; ctx.textAlign = "center";
+    ctx.font = "700 32px -apple-system,'PingFang SC',sans-serif";
+    ctx.fillText(T("⏸ 已暂停", "⏸ PAUSED"), W / 2, H / 2);
+  }
+}
+
+/* 险洒/正在洒时画面边缘泛红（脉冲），不遮挡中央信息 */
+function drawDangerVignette() {
+  if (state.phase !== "running") return;
+  var delta = Math.abs(state.theta - state.phi);
+  if (delta <= SAFE_ANGLE * 0.82) return;
+  var danger = delta > SAFE_ANGLE;
+  var pulse = 0.55 + 0.45 * Math.sin((state.time + idleTime) * 9);
+  var alpha = (danger ? 0.34 : 0.18) * pulse;
+  var g = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
+  g.addColorStop(0, "rgba(215,0,21,0)");
+  g.addColorStop(1, "rgba(215,0,21," + alpha.toFixed(3) + ")");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+function draw() {
+  ctx.save();
+  if (state.shake > 0) {
+    ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+  }
+  drawCarriage();
+  drawProtagonist();
+  drawCup();
+  drawDangerVignette();
+  ctx.restore();
+  drawOverlay();
+}
+
+/* ---------- HUD ---------- */
+function updateHud() {
+  el.hudCoffee.innerHTML = Math.round(state.coffee) + " <small>mL</small>";
+  el.hudSpill.innerHTML = Math.round(state.spill) + " <small>mL</small>";
+  el.hudSpill.style.color = state.spill > 60 ? "var(--bad)" : state.spill > 15 ? "var(--warn)" : "";
+  el.hudSpeed.innerHTML = Math.round(state.speed) + " <small>km/h</small>";
+  el.hudTime.innerHTML = Math.max(0, Math.ceil(DURATION - state.time)) + T(" <small>秒</small>", " <small>s</small>");
+  var pct = (state.time / DURATION * 100).toFixed(1) + "%";
+  el.routeFill.style.width = pct;
+  el.routeDot.style.left = pct;
+}
+
+/* ---------- 主循环（固定步长子步进，保证物理稳定） ---------- */
+var lastTs = null;
+var idleTime = 0; /* 待机动画时钟（热气/吊环微动），不影响车程计时 */
+function frame(ts) {
+  if (lastTs === null) lastTs = ts;
+  var dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  idleTime += dt;
+  var steps = Math.max(1, Math.round(dt / (1 / 240)));
+  var sub = dt / steps;
+  for (var i = 0; i < steps; i++) update(sub);
+  draw();
+  updateHud();
+  requestAnimationFrame(frame);
+}
+applyLang();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
